@@ -83,7 +83,7 @@ jobs:
           while true; do
             ALL=1
             for app in root campusbites-dev campusbites-prod monitoring; do
-              S=$(kubectl -n argocd get applications.argoproj.io "$app" -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null)
+              S=$(kubectl -n argocd get applications.argoproj.io "$app" -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
               [ "$S" = "Synced/Healthy" ] || ALL=0
             done
             [ "$ALL" = 1 ] && { kubectl -n argocd get applications.argoproj.io; break; }
@@ -92,6 +92,7 @@ jobs:
               kubectl get pods -A || true
               exit 1
             fi
+            echo "--- $(( $(date +%s) - START ))s"; kubectl -n argocd get applications.argoproj.io 2>/dev/null || echo "(no applications yet)"
             sleep 15
           done
       - name: The app, Argo CD and Grafana answer through the ingress on port 80
