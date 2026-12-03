@@ -1,6 +1,7 @@
 # Same ingress controller as k3s. Reached through the kind port mapping 80 -> 30080.
 service:
-  type: NodePort
+  spec:
+    type: NodePort # chart 42.x: extra Service fields go under service.spec
 ports:
   web:
     nodePort: 30080
