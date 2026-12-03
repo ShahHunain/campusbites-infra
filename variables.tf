@@ -1,7 +1,7 @@
 variable "region" {
-  description = "AWS region to deploy into (ap-south-1 is Mumbai, the closest region to Pakistan)"
+  description = "AWS region to deploy into. The project server runs in ap-southeast-2 (Sydney): the account allows the free-plan instance type there"
   type        = string
-  default     = "ap-south-1"
+  default     = "ap-southeast-2"
 }
 
 variable "instance_type" {
@@ -67,7 +67,7 @@ variable "argocd_version" {
 }
 
 variable "availability_zone" {
-  description = "Optional. Pin the server to one availability zone, for example ap-south-1a, if AWS says the instance type is not offered where it placed the server"
+  description = "Optional. Pin the server to one availability zone, for example ap-southeast-2a, if AWS says the instance type is not offered where it placed the server"
   type        = string
   default     = null
 }

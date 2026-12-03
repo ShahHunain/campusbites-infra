@@ -5,7 +5,6 @@ provider "aws" {
     tags = {
       Project   = "campusbites"
       ManagedBy = "terraform"
-      
     }
   }
 }

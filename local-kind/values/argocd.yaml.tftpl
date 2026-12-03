@@ -1,0 +1,22 @@
+# Argo CD for the local cluster, configured like the AWS bootstrap does it.
+global:
+  image:
+    tag: ${image_tag}
+configs:
+  params:
+    server.insecure: true          # plain HTTP behind the ingress, as on AWS
+  cm:
+    timeout.reconciliation: 30s    # look at Git every 30 seconds, as on AWS
+    timeout.reconciliation.jitter: 5s
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.127.0.0.1.sslip.io
+controller:
+  metrics:
+    enabled: true                  # sync and health metrics for the Grafana GitOps dashboard
+dex:
+  enabled: false                   # no single sign-on locally
+notifications:
+  enabled: false

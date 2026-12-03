@@ -1,0 +1,14 @@
+# Copy this file to terraform.tfvars and fill it in. NEVER commit terraform.tfvars (it is in .gitignore).
+#   Copy-Item terraform.tfvars.example terraform.tfvars      (PowerShell)
+region          = "ap-southeast-2"
+ssh_public_key  = "ssh-ed25519 AAAA... paste the whole line of ~/.ssh/campusbites.pub"
+config_repo_url = "https://github.com/ShahHunain/campusbites-config.git"
+admin_password  = "ChooseLettersAndNumbers123"
+
+# Optional: allow SSH only from your own address (find it at https://checkip.amazonaws.com)
+# ssh_allowed_cidrs = ["203.0.113.10/32"]
+
+# Only if Terraform complains (see README, "If apply fails"):
+# availability_zone = "ap-southeast-2a"
+# subnet_id         = "subnet-0123456789abcdef0"
+# ami_id            = "ami-0123456789abcdef0"

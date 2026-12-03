@@ -1,0 +1,18 @@
+# Same ingress controller as k3s. Reached through the kind port mapping 80 -> 30080.
+service:
+  spec:
+    type: NodePort # chart 42.x: extra Service fields go under service.spec
+ports:
+  web:
+    nodePort: 30080
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+# A NodePort Service has no load-balancer address, so write 127.0.0.1 into the status of every Ingress
+# (k3s does this with its LoadBalancer). Argo CD calls an Ingress Healthy only once that address is there.
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: false
+    ingressEndpoint:
+      ip: 127.0.0.1
