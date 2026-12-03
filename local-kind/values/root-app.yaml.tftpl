@@ -1,0 +1,17 @@
+# The root application: Argo CD deploys everything in argocd/local of the config repo
+# (projects, campusbites-dev, campusbites-prod, monitoring), exactly like the AWS root application does with argocd/apps.
+applications:
+  root:
+    namespace: argocd
+    project: default
+    source:
+      repoURL: ${repo_url}
+      targetRevision: ${revision}
+      path: argocd/local
+    destination:
+      server: https://kubernetes.default.svc
+      namespace: argocd
+    syncPolicy:
+      automated:
+        prune: true
+        selfHeal: true

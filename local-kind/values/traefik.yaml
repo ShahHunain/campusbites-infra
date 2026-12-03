@@ -1,0 +1,9 @@
+# Same ingress controller as k3s. Reached through the kind port mapping 80 -> 30080.
+service:
+  type: NodePort
+ports:
+  web:
+    nodePort: 30080
+ingressClass:
+  enabled: true
+  isDefaultClass: true

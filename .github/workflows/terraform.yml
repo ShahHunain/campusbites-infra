@@ -1,28 +1,110 @@
-name: Terraform checks
+name: Terraform
 
+# 1. checks:      format, validate and security scan (Checkov) of both Terraform modules. Fast, on every change.
+# 2. local-apply: really runs `terraform apply` of local-kind on the GitHub runner (Docker is available there),
+#                 waits until Argo CD has deployed dev, prod and monitoring from the config repo, tests the app
+#                 through the ingress, then runs `terraform destroy`. Proves the local-first path works end to end.
+# The AWS module is never applied from CI: it costs money and needs cloud credentials. It is planned and applied
+# by one person from their laptop (see README).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      config_revision:
+        description: "Branch or commit of campusbites-config that Argo CD should deploy"
+        default: main
 
 permissions:
   contents: read
 
+env:
+  TF_VERSION: 1.17.3
+
 jobs:
   checks:
+    name: fmt, validate, Checkov
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
-      - name: Format check
-        run: terraform fmt -check -recursive
-      - name: Validate
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Format check (both modules)
+        run: terraform fmt -check -recursive -diff
+      - name: Validate the AWS module
         run: |
-          terraform init -backend=false
+          terraform init -backend=false -input=false
+          terraform validate
+      - name: Validate the local-kind module
+        working-directory: local-kind
+        run: |
+          terraform init -backend=false -input=false
           terraform validate
       - name: Security scan (Checkov)
         uses: bridgecrewio/checkov-action@v12
         with:
           directory: .
           framework: terraform
-          soft_fail: true # reports findings; tighten once the team has reviewed them
+          quiet: true
+          soft_fail: true # findings are reported in the log; reviewed ones are documented in docs/SECURITY.md of the app repo
+
+  local-apply:
+    name: terraform apply of local-kind, then Argo CD deploys everything
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: local-kind
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_config_repo_revision: ${{ inputs.config_revision || 'main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: terraform init
+        run: terraform init -input=false
+      - name: terraform plan
+        run: terraform plan -input=false -out=tfplan
+      - name: terraform apply
+        run: terraform apply -input=false tfplan
+      - name: Outputs
+        run: terraform output
+      - name: Wait until Argo CD reports every application Synced and Healthy
+        run: |
+          export KUBECONFIG="$(terraform output -raw kubeconfig)"
+          START=$(date +%s)
+          while true; do
+            ALL=1
+            for app in root campusbites-dev campusbites-prod monitoring; do
+              S=$(kubectl -n argocd get applications.argoproj.io "$app" -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null)
+              [ "$S" = "Synced/Healthy" ] || ALL=0
+            done
+            [ "$ALL" = 1 ] && { kubectl -n argocd get applications.argoproj.io; break; }
+            if [ $(( $(date +%s) - START )) -gt 1200 ]; then
+              kubectl -n argocd get applications.argoproj.io -o wide || true
+              kubectl get pods -A || true
+              exit 1
+            fi
+            sleep 15
+          done
+      - name: The app, Argo CD and Grafana answer through the ingress on port 80
+        run: |
+          set -e
+          echo "127.0.0.1 dev.127.0.0.1.sslip.io app.127.0.0.1.sslip.io argocd.127.0.0.1.sslip.io grafana.127.0.0.1.sslip.io" | sudo tee -a /etc/hosts
+          curl -fsS http://dev.127.0.0.1.sslip.io/api/info; echo
+          curl -fsS http://app.127.0.0.1.sslip.io/api/info; echo
+          curl -fsS -o /dev/null -w 'Argo CD UI: HTTP %{http_code}\n' http://argocd.127.0.0.1.sslip.io/
+          curl -fsS -o /dev/null -w 'Grafana: HTTP %{http_code}\n' http://grafana.127.0.0.1.sslip.io/api/health
+          curl -fsS -X POST http://dev.127.0.0.1.sslip.io/api/auth/login -H 'Content-Type: application/json' \
+            -d "{\"email\":\"admin@campusbites.local\",\"password\":\"$(terraform output -raw admin_password)\"}" -o /dev/null \
+            -w 'Admin login with the Terraform-generated password: HTTP %{http_code}\n'
+      - name: terraform destroy
+        if: always()
+        run: terraform destroy -input=false -auto-approve
